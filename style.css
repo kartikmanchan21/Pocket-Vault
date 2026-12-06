@@ -81,6 +81,32 @@ input, select {
 
 input:focus, select:focus { border-color: var(--accent); }
 
+.password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrapper input {
+  padding-right: 44px;
+}
+
+.eye-toggle {
+  position: absolute;
+  right: 8px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 17px;
+  padding: 6px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.eye-toggle:hover {
+  color: var(--text);
+}
+
 .btn-primary {
   background: var(--accent);
   color: #000;
@@ -91,6 +117,11 @@ input:focus, select:focus { border-color: var(--accent); }
   font-size: 15px;
   cursor: pointer;
   margin-top: 12px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
@@ -129,7 +160,15 @@ input:focus, select:focus { border-color: var(--accent); }
 }
 
 .full-width { width: 100%; }
-.error-text { color: var(--red); font-size: 13px; margin-top: 8px; }
+.error-text {
+  color: var(--red);
+  font-size: 13px;
+  margin-top: 10px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  padding: 8px 10px;
+  border-radius: 8px;
+}
 
 /* TOPBAR & HERO */
 .topbar {
