@@ -5,7 +5,9 @@ const ASSETS = [
   "./style.css",
   "./firebase-config.js",
   "./app.js",
-  "./manifest.json"
+  "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", (e) => {
