@@ -16,7 +16,7 @@
   <section id="auth-screen" class="screen active">
     <div class="auth-card">
       <div class="brand-badge">POCKETVAULT</div>
-      <h1>Smart Wallet & Goal Lock</h1>
+      <h1 id="auth-heading">Sign In</h1>
       <p class="muted">Real-time synced expense, goal & IOU tracker.</p>
 
       <form id="auth-form">
@@ -24,10 +24,7 @@
         <input type="email" id="auth-email" placeholder="you@example.com" required autocomplete="email" />
 
         <label>Password</label>
-        <div class="password-wrapper">
-          <input type="password" id="auth-password" placeholder="Min 6 characters" required minlength="6" autocomplete="current-password" />
-          <button type="button" id="toggle-password-btn" class="eye-toggle" aria-label="Show password" title="Show/Hide Password">👁️</button>
-        </div>
+        <input type="password" id="auth-password" placeholder="Min 6 characters" required minlength="6" autocomplete="current-password" />
 
         <p id="auth-error" class="error-text hidden"></p>
 
