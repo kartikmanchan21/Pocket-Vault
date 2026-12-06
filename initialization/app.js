@@ -4,12 +4,12 @@ import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   signOut
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   doc,
   setDoc,
   onSnapshot
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 let currentUser = null;
 let unsubscribeDoc = null;
@@ -47,21 +47,12 @@ function getDaysRemainingInCycle(resetDay = 1) {
   return Math.max(1, diff);
 }
 
-// SHOW / HIDE PASSWORD TOGGLE (HIDDEN BY DEFAULT)
-const passwordInput = document.getElementById("auth-password");
-const togglePasswordBtn = document.getElementById("toggle-password-btn");
-
-togglePasswordBtn.addEventListener("click", () => {
-  const isHidden = passwordInput.type === "password";
-  passwordInput.type = isHidden ? "text" : "password";
-  togglePasswordBtn.textContent = isHidden ? "🙈" : "👁️";
-  togglePasswordBtn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
-});
-
 // AUTH FLOW
 const authForm = document.getElementById("auth-form");
 const toggleAuthBtn = document.getElementById("toggle-auth-mode");
 const authSubmitBtn = document.getElementById("auth-submit-btn");
+const authHeading = document.getElementById("auth-heading");
+const passwordInput = document.getElementById("auth-password");
 const authError = document.getElementById("auth-error");
 
 function formatAuthError(err) {
@@ -86,6 +77,7 @@ function formatAuthError(err) {
 
 toggleAuthBtn.addEventListener("click", () => {
   isSignUp = !isSignUp;
+  authHeading.textContent = isSignUp ? "Create Account" : "Sign In";
   authSubmitBtn.textContent = isSignUp ? "Create Account" : "Sign In";
   passwordInput.setAttribute("autocomplete", isSignUp ? "new-password" : "current-password");
   toggleAuthBtn.textContent = isSignUp ? "Already have an account? Sign In" : "New here? Create an account";
@@ -587,14 +579,3 @@ document.getElementById("save-settings-btn").addEventListener("click", async () 
 
 document.getElementById("trigger-manual-reset-btn").addEventListener("click", () => {
   closeModals();
-  openResetModal();
-});
-
-document.getElementById("logout-btn").addEventListener("click", () => {
-  closeModals();
-  signOut(auth);
-});
-
-window.closeModals = () => {
-  document.querySelectorAll(".modal").forEach((m) => m.classList.add("hidden"));
-};
