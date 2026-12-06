@@ -1,4 +1,4 @@
-import { auth, db } from "./firebase-config.js";
+import { auth, db } from "./firebase-config.js?v=4";
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -89,6 +89,12 @@ authForm.addEventListener("submit", async (e) => {
   authError.classList.add("hidden");
   const email = document.getElementById("auth-email").value.trim();
   const password = passwordInput.value;
+
+  if (!email || password.length < 6) {
+    authError.textContent = "Enter a valid email and at least 6 characters for password.";
+    authError.classList.remove("hidden");
+    return;
+  }
 
   authSubmitBtn.disabled = true;
   const originalLabel = authSubmitBtn.textContent;
@@ -579,3 +585,14 @@ document.getElementById("save-settings-btn").addEventListener("click", async () 
 
 document.getElementById("trigger-manual-reset-btn").addEventListener("click", () => {
   closeModals();
+  openResetModal();
+});
+
+document.getElementById("logout-btn").addEventListener("click", () => {
+  closeModals();
+  signOut(auth);
+});
+
+window.closeModals = () => {
+  document.querySelectorAll(".modal").forEach((m) => m.classList.add("hidden"));
+};
