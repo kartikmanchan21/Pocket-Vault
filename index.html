@@ -16,15 +16,18 @@
   <section id="auth-screen" class="screen active">
     <div class="auth-card">
       <div class="brand-badge">POCKETVAULT</div>
-      <h1>Smart Wallet &amp; Goal Lock</h1>
-      <p class="muted">Real-time synced expense, goal &amp; IOU tracker.</p>
+      <h1>Smart Wallet & Goal Lock</h1>
+      <p class="muted">Real-time synced expense, goal & IOU tracker.</p>
 
       <form id="auth-form">
         <label>Email</label>
         <input type="email" id="auth-email" placeholder="you@example.com" required autocomplete="email" />
 
         <label>Password</label>
-        <input type="password" id="auth-password" placeholder="Min 6 characters" required minlength="6" autocomplete="current-password" />
+        <div class="password-wrapper">
+          <input type="password" id="auth-password" placeholder="Min 6 characters" required minlength="6" autocomplete="current-password" />
+          <button type="button" id="toggle-password-btn" class="eye-toggle" aria-label="Show password" title="Show/Hide Password">👁️</button>
+        </div>
 
         <p id="auth-error" class="error-text hidden"></p>
 
@@ -46,7 +49,7 @@
       </div>
       <div class="topbar-actions">
         <button id="privacy-toggle-btn" class="icon-btn" title="Blur Amounts">👁️</button>
-        <button id="settings-btn" class="icon-btn" title="Settings &amp; Backup">⚙️</button>
+        <button id="settings-btn" class="icon-btn" title="Settings & Backup">⚙️</button>
       </div>
     </header>
 
@@ -141,7 +144,7 @@
       <section id="tab-ious" class="tab-panel">
         <div class="section-header">
           <h3>IOU Ledger</h3>
-          <span class="muted-sm">Both Lent &amp; Borrowed deduct from Safe-to-Spend</span>
+          <span class="muted-sm">Both Lent & Borrowed deduct from Safe-to-Spend</span>
         </div>
 
         <form id="iou-form" class="card-form">
@@ -215,7 +218,7 @@
       <label>Reset Mode</label>
       <select id="reset-mode">
         <option value="carry">Carry Over Leftover + Add New Allowance</option>
-        <option value="wipe">Wipe Leftover &amp; Start Fresh</option>
+        <option value="wipe">Wipe Leftover & Start Fresh</option>
       </select>
 
       <div class="row">
@@ -249,7 +252,7 @@
   <!-- MODAL 3: SETTINGS, BACKUP RESTORE & LOGOUT -->
   <div id="settings-modal" class="modal hidden">
     <div class="modal-card">
-      <h3>⚙️ Cycle &amp; Account Settings</h3>
+      <h3>⚙️ Cycle & Account Settings</h3>
       <label>Monthly Reset Day (1–28)</label>
       <input type="number" id="setting-reset-day" min="1" max="28" value="1" />
       <div class="row">
