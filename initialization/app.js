@@ -47,14 +47,47 @@ function getDaysRemainingInCycle(resetDay = 1) {
   return Math.max(1, diff);
 }
 
+// SHOW / HIDE PASSWORD TOGGLE (HIDDEN BY DEFAULT)
+const passwordInput = document.getElementById("auth-password");
+const togglePasswordBtn = document.getElementById("toggle-password-btn");
+
+togglePasswordBtn.addEventListener("click", () => {
+  const isHidden = passwordInput.type === "password";
+  passwordInput.type = isHidden ? "text" : "password";
+  togglePasswordBtn.textContent = isHidden ? "🙈" : "👁️";
+  togglePasswordBtn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+});
+
 // AUTH FLOW
 const authForm = document.getElementById("auth-form");
 const toggleAuthBtn = document.getElementById("toggle-auth-mode");
+const authSubmitBtn = document.getElementById("auth-submit-btn");
 const authError = document.getElementById("auth-error");
+
+function formatAuthError(err) {
+  const code = err?.code || "";
+  if (code === "auth/operation-not-allowed") {
+    return "Email/Password login is disabled in Firebase Console → Authentication → Sign-in method.";
+  }
+  if (code === "auth/unauthorized-domain") {
+    return "Add kartikmanchan21.github.io in Firebase Console → Authentication → Settings → Authorized domains.";
+  }
+  if (code === "auth/email-already-in-use") {
+    return "This email already has an account. Switch to Sign In below.";
+  }
+  if (code === "auth/weak-password") {
+    return "Password must be at least 6 characters.";
+  }
+  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+    return "Invalid email or password (or click 'New here? Create an account' first).";
+  }
+  return (err?.message || "Authentication failed.").replace("Firebase: ", "");
+}
 
 toggleAuthBtn.addEventListener("click", () => {
   isSignUp = !isSignUp;
-  document.getElementById("auth-submit-btn").textContent = isSignUp ? "Create Account" : "Sign In";
+  authSubmitBtn.textContent = isSignUp ? "Create Account" : "Sign In";
+  passwordInput.setAttribute("autocomplete", isSignUp ? "new-password" : "current-password");
   toggleAuthBtn.textContent = isSignUp ? "Already have an account? Sign In" : "New here? Create an account";
   authError.classList.add("hidden");
 });
@@ -63,7 +96,11 @@ authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   authError.classList.add("hidden");
   const email = document.getElementById("auth-email").value.trim();
-  const password = document.getElementById("auth-password").value;
+  const password = passwordInput.value;
+
+  authSubmitBtn.disabled = true;
+  const originalLabel = authSubmitBtn.textContent;
+  authSubmitBtn.textContent = isSignUp ? "Creating..." : "Signing in...";
 
   try {
     if (isSignUp) {
@@ -72,8 +109,11 @@ authForm.addEventListener("submit", async (e) => {
       await signInWithEmailAndPassword(auth, email, password);
     }
   } catch (err) {
-    authError.textContent = err.message.replace("Firebase: ", "");
+    authError.textContent = formatAuthError(err);
     authError.classList.remove("hidden");
+  } finally {
+    authSubmitBtn.disabled = false;
+    authSubmitBtn.textContent = originalLabel;
   }
 });
 
@@ -95,19 +135,25 @@ onAuthStateChanged(auth, (user) => {
 // REAL-TIME FIRESTORE SYNC
 function startFirestoreSync(uid) {
   const userRef = doc(db, "users", uid);
-  unsubscribeDoc = onSnapshot(userRef, async (snap) => {
-    if (!snap.exists()) {
-      const initialCycle = getActiveCycleKey(1);
-      appState.settings.lastResetCycle = initialCycle;
-      await setDoc(userRef, appState);
-      openResetModal();
-      return;
-    }
+  unsubscribeDoc = onSnapshot(
+    userRef,
+    async (snap) => {
+      if (!snap.exists()) {
+        const initialCycle = getActiveCycleKey(1);
+        appState.settings.lastResetCycle = initialCycle;
+        await setDoc(userRef, appState);
+        openResetModal();
+        return;
+      }
 
-    appState = { ...appState, ...snap.data() };
-    checkCycleReset();
-    renderUI();
-  });
+      appState = { ...appState, ...snap.data() };
+      checkCycleReset();
+      renderUI();
+    },
+    (err) => {
+      alert("Firestore sync error: " + err.message);
+    }
+  );
 }
 
 async function saveState() {
