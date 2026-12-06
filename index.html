@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#000000" id="meta-theme-color" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>PocketVault</title>
@@ -15,7 +15,10 @@
   <!-- AUTH SCREEN -->
   <section id="auth-screen" class="screen active">
     <div class="auth-card">
-      <div class="brand-badge">POCKETVAULT</div>
+      <div class="auth-top-row">
+        <div class="brand-badge">POCKETVAULT</div>
+        <button type="button" id="auth-theme-btn" class="icon-btn sm-icon" title="Toggle Theme">☀️</button>
+      </div>
       <h1 id="auth-heading">Sign In</h1>
       <p class="muted">Real-time synced expense, goal & IOU tracker.</p>
 
@@ -23,10 +26,14 @@
         <label>Email</label>
         <input type="email" id="auth-email" placeholder="you@example.com" required autocomplete="email" />
 
-        <label>Password</label>
+        <div class="label-row">
+          <label style="margin:0;">Password</label>
+          <button type="button" id="forgot-password-btn" class="inline-link">Forgot password?</button>
+        </div>
         <input type="password" id="auth-password" placeholder="Min 6 characters" required minlength="6" autocomplete="current-password" />
 
         <p id="auth-error" class="error-text hidden"></p>
+        <p id="auth-info" class="info-text hidden"></p>
 
         <button type="submit" id="auth-submit-btn" class="btn-primary full-width">Sign In</button>
       </form>
@@ -40,11 +47,15 @@
   <!-- MAIN APP SHELL -->
   <div id="app-shell" class="hidden">
     <header class="topbar">
-      <div>
-        <span class="cycle-pill" id="cycle-label">Cycle: 2026-12</span>
-        <h2 id="user-greeting">Safe to Spend</h2>
-      </div>
+      <button type="button" id="open-profile-btn" class="profile-trigger" title="Edit Profile">
+        <div class="avatar-circle" id="header-avatar">👤</div>
+        <div class="header-text">
+          <span class="cycle-pill" id="cycle-label">Cycle: 2026-12</span>
+          <h2 id="user-greeting">Safe to Spend</h2>
+        </div>
+      </button>
       <div class="topbar-actions">
+        <button id="theme-toggle-btn" class="icon-btn" title="Switch Light/Dark Mode">☀️</button>
         <button id="privacy-toggle-btn" class="icon-btn" title="Blur Amounts">👁️</button>
         <button id="settings-btn" class="icon-btn" title="Settings & Backup">⚙️</button>
       </div>
@@ -246,10 +257,10 @@
     </div>
   </div>
 
-  <!-- MODAL 3: SETTINGS, BACKUP RESTORE & LOGOUT -->
+  <!-- MODAL 3: SETTINGS & BACKUP RESTORE -->
   <div id="settings-modal" class="modal hidden">
     <div class="modal-card">
-      <h3>⚙️ Cycle & Account Settings</h3>
+      <h3>⚙️ Cycle & Backup Settings</h3>
       <label>Monthly Reset Day (1–28)</label>
       <input type="number" id="setting-reset-day" min="1" max="28" value="1" />
       <div class="row">
@@ -262,7 +273,49 @@
       <input type="file" id="import-json-input" accept=".json" style="font-size: 13px; padding: 8px;" />
 
       <hr class="divider" />
-      <button type="button" id="logout-btn" class="btn-danger full-width">Log Out</button>
+      <button type="button" onclick="closeModals()" class="btn-link full-width">Close</button>
+    </div>
+  </div>
+
+  <!-- MODAL 4: PROFILE, SECURITY & DELETE ACCOUNT -->
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-card modal-scroll">
+      <h3>👤 Profile & Account</h3>
+      <p class="muted-sm" id="profile-email-label" style="margin-top: 4px;"></p>
+
+      <div class="profile-preview-box">
+        <div class="avatar-circle avatar-lg" id="profile-preview-avatar">👤</div>
+        <div class="avatar-actions">
+          <label class="btn-secondary upload-label">
+            📷 Upload Photo
+            <input type="file" id="pfp-upload-input" accept="image/*" hidden />
+          </label>
+          <button type="button" id="remove-pfp-btn" class="mini-btn">Remove Photo</button>
+        </div>
+      </div>
+
+      <label>Or Pick an Avatar Icon</label>
+      <div class="emoji-picker" id="emoji-picker">
+        <button type="button" class="emoji-opt" data-emoji="👤">👤</button>
+        <button type="button" class="emoji-opt" data-emoji="🦊">🦊</button>
+        <button type="button" class="emoji-opt" data-emoji="🚀">🚀</button>
+        <button type="button" class="emoji-opt" data-emoji="⚡">⚡</button>
+        <button type="button" class="emoji-opt" data-emoji="💎">💎</button>
+        <button type="button" class="emoji-opt" data-emoji="🕶️">🕶️</button>
+      </div>
+
+      <label>Display Name</label>
+      <input type="text" id="profile-name-input" placeholder="e.g., Kartik" maxlength="30" />
+      <button type="button" id="save-profile-btn" class="btn-primary full-width">Save Profile</button>
+
+      <hr class="divider" />
+      <label>Security & Session</label>
+      <div class="stack-btns">
+        <button type="button" id="profile-reset-pass-btn" class="btn-secondary full-width">🔑 Send Password Reset Email</button>
+        <button type="button" id="logout-btn" class="btn-secondary full-width">🚪 Log Out</button>
+        <button type="button" id="delete-account-btn" class="btn-danger full-width">🗑️ Delete Account Permanently</button>
+      </div>
+
       <button type="button" onclick="closeModals()" class="btn-link full-width">Close</button>
     </div>
   </div>
