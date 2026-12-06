@@ -19,6 +19,7 @@ let unsubscribeDoc = null;
 let isSignUp = false;
 let editingBucket = null;
 let pendingAvatarData = null;
+let settlingPersonKey = null;
 
 let appState = {
   profile: { name: "", avatar: "👤" },
@@ -30,6 +31,7 @@ let appState = {
 };
 
 const fmt = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+const todayStr = () => new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
 // THEME (OLED DARK / CRISP LIGHT)
 function applyTheme(theme) {
@@ -341,6 +343,31 @@ document.getElementById("confirm-reset-btn").addEventListener("click", async () 
   await saveState();
 });
 
+// GROUPED IOU HELPER (ONE COMBINED CARD PER PERSON)
+function getGroupedIOUs() {
+  const groups = {};
+  (appState.ious || []).forEach((iou) => {
+    const remaining = iou.remaining !== undefined ? Number(iou.remaining) : Number(iou.amount || 0);
+    if (remaining <= 0) return;
+
+    const cleanName = (iou.person || "Friend").trim();
+    const key = cleanName.toLowerCase();
+    if (!groups[key]) {
+      groups[key] = {
+        key,
+        person: cleanName,
+        netBalance: 0, // + means they owe you, - means you owe them
+        items: []
+      };
+    }
+    const signed = iou.type === "lent" ? remaining : -remaining;
+    groups[key].netBalance += signed;
+    groups[key].items.push({ ...iou, remaining });
+  });
+
+  return Object.values(groups).filter((g) => Math.abs(g.netBalance) > 0.001 || g.items.length > 0);
+}
+
 // CORE SAFE-TO-SPEND MATH & RENDER
 function renderUI() {
   const upi = Number(appState.wallets.upi || 0);
@@ -349,9 +376,19 @@ function renderUI() {
   const activeTotal = upi + cash;
 
   const lockedGoalsTotal = (appState.goals || []).reduce((sum, g) => sum + Number(g.target || 0), 0);
-  const activeIousTotal = (appState.ious || []).reduce((sum, i) => sum + Number(i.amount || 0), 0);
 
-  const safeToSpend = activeTotal - lockedGoalsTotal - activeIousTotal;
+  // Only money YOU OWE others ("borrowed" net balance) is reserved from Safe-to-Spend.
+  // Money you LENT was already deducted from your wallet when lent, so it is not double-deducted!
+  const groupedIOUs = getGroupedIOUs();
+  let totalOwedByMe = 0;
+  let totalOwedToMe = 0;
+
+  groupedIOUs.forEach((g) => {
+    if (g.netBalance < 0) totalOwedByMe += Math.abs(g.netBalance);
+    if (g.netBalance > 0) totalOwedToMe += g.netBalance;
+  });
+
+  const safeToSpend = activeTotal - lockedGoalsTotal - totalOwedByMe;
   const resetDay = Number(appState.settings?.resetDay || 1);
   const daysLeft = getDaysRemainingInCycle(resetDay);
   const dailySafe = Math.max(0, Math.floor(safeToSpend / daysLeft));
@@ -367,7 +404,17 @@ function renderUI() {
 
   document.getElementById("total-active-val").textContent = fmt(activeTotal);
   document.getElementById("total-goals-val").textContent = `-${fmt(lockedGoalsTotal)}`;
-  document.getElementById("total-ious-val").textContent = `-${fmt(activeIousTotal)}`;
+  document.getElementById("total-owed-val").textContent = `-${fmt(totalOwedByMe)}`;
+
+  const warnBanner = document.getElementById("return-warning-banner");
+  if (totalOwedByMe > 0) {
+    document.getElementById("warn-owed-amt").textContent = fmt(totalOwedByMe);
+    warnBanner.classList.remove("hidden");
+  } else {
+    warnBanner.classList.add("hidden");
+  }
+
+  document.getElementById("iou-summary-pill").textContent = `To Collect: ${fmt(totalOwedToMe)} • To Return: ${fmt(totalOwedByMe)}`;
 
   document.getElementById("upi-val").textContent = fmt(upi);
   document.getElementById("cash-val").textContent = fmt(cash);
@@ -375,9 +422,29 @@ function renderUI() {
 
   renderExpenses();
   renderGoals();
-  renderIOUs();
+  renderIOUs(groupedIOUs);
   populateCycleFilter();
   renderHistory();
+}
+
+function renderTransactionRow(exp) {
+  const isCredit = exp.kind === "credit";
+  const sign = isCredit ? "+" : "-";
+  const colorClass = isCredit ? "text-green" : "text-red";
+  const colorStyle = isCredit ? "color: var(--green, #22c55e);" : "";
+  const li = document.createElement("li");
+  li.className = "list-item";
+  li.innerHTML = `
+    <div class="item-meta">
+      <span class="item-title">${exp.title}</span>
+      <span class="item-sub">${(exp.source || "upi").toUpperCase()} • ${exp.date}</span>
+    </div>
+    <div class="item-right">
+      <strong class="money-val ${colorClass}" style="${colorStyle}">${sign}${fmt(exp.amount)}</strong>
+      <button class="del-btn" onclick="deleteExpense('${exp.id}')">✕</button>
+    </div>
+  `;
+  return li;
 }
 
 function renderExpenses() {
@@ -389,24 +456,12 @@ function renderExpenses() {
   );
 
   if (currentCycleExpenses.length === 0) {
-    list.innerHTML = `<li class="empty-state">No expenses logged in this cycle yet.</li>`;
+    list.innerHTML = `<li class="empty-state">No activity logged in this cycle yet.</li>`;
     return;
   }
 
   currentCycleExpenses.slice().reverse().forEach((exp) => {
-    const li = document.createElement("li");
-    li.className = "list-item";
-    li.innerHTML = `
-      <div class="item-meta">
-        <span class="item-title">${exp.title}</span>
-        <span class="item-sub">${exp.source.toUpperCase()} • ${exp.date}</span>
-      </div>
-      <div class="item-right">
-        <strong class="money-val text-red">-${fmt(exp.amount)}</strong>
-        <button class="del-btn" onclick="deleteExpense('${exp.id}')">✕</button>
-      </div>
-    `;
-    list.appendChild(li);
+    list.appendChild(renderTransactionRow(exp));
   });
 }
 
@@ -435,25 +490,42 @@ function renderGoals() {
   });
 }
 
-function renderIOUs() {
+function renderIOUs(groupedIOUs) {
   const list = document.getElementById("iou-list");
   list.innerHTML = "";
-  if ((appState.ious || []).length === 0) {
+  if (groupedIOUs.length === 0) {
     list.innerHTML = `<li class="empty-state">All settled! No pending lent or borrowed records.</li>`;
     return;
   }
 
-  appState.ious.forEach((iou) => {
-    const isLent = iou.type === "lent";
+  groupedIOUs.forEach((group) => {
+    const theyOweMe = group.netBalance > 0;
+    const netAbs = Math.abs(group.netBalance);
+    const breakdownHtml = group.items
+      .map((item) => {
+        const prefix = item.type === "lent" ? "↗ Lent" : "↙ Borrowed";
+        const orig = Number(item.amount || 0);
+        const rem = Number(item.remaining);
+        const partialTag = rem < orig ? ` (${fmt(rem)} left of ${fmt(orig)})` : ` (${fmt(rem)})`;
+        return `${prefix}${partialTag}${item.note ? " — " + item.note : ""}`;
+      })
+      .join("<br/>");
+
     const li = document.createElement("li");
     li.className = "list-item";
+    li.style.alignItems = "flex-start";
     li.innerHTML = `
-      <div class="item-meta">
-        <span class="item-title">${isLent ? "↗ Lent to" : "↙ Borrowed from"} ${iou.person}</span>
-        <span class="item-sub">${iou.note || "No note"} • Deducted <span class="money-val">${fmt(iou.amount)}</span></span>
+      <div class="item-meta" style="flex: 1; padding-right: 8px;">
+        <span class="item-title">
+          ${theyOweMe ? `↗ ${group.person} owes you` : `↙ You owe ${group.person}`}
+          <strong class="money-val" style="color: ${theyOweMe ? "var(--green, #22c55e)" : "var(--red)"};">${fmt(netAbs)}</strong>
+        </span>
+        ${!theyOweMe ? `<span style="display:inline-block; margin-top:3px; font-size:11px; font-weight:600; color:var(--red);">⚠️ Must return — deducted from Safe-to-Spend</span>` : ""}
+        <span class="item-sub" style="margin-top:4px; line-height:1.45;">${breakdownHtml}</span>
       </div>
-      <div class="item-right">
-        <button class="action-pill" onclick="settleIOU('${iou.id}')">Settle</button>
+      <div class="item-right" style="flex-direction: column; gap: 6px; align-items: flex-end;">
+        <button class="action-pill" onclick="openSettleModal('${group.key}')">Settle</button>
+        <button class="del-btn" title="Delete person's IOU record" onclick="deletePersonIOUs('${group.key}')">✕</button>
       </div>
     `;
     list.appendChild(li);
@@ -500,9 +572,12 @@ function renderHistory() {
   const list = document.getElementById("history-list");
   list.innerHTML = "";
   const filtered = getFilteredExpenses();
-  const total = filtered.reduce((sum, exp) => sum + Number(exp.amount || 0), 0);
+  const netOutflow = filtered.reduce((sum, exp) => {
+    const amt = Number(exp.amount || 0);
+    return exp.kind === "credit" ? sum - amt : sum + amt;
+  }, 0);
 
-  document.getElementById("filtered-total-pill").textContent = `Total: ${fmt(total)}`;
+  document.getElementById("filtered-total-pill").textContent = `Net Spent: ${fmt(netOutflow)}`;
 
   if (filtered.length === 0) {
     list.innerHTML = `<li class="empty-state">No transactions match your current filters.</li>`;
@@ -510,19 +585,7 @@ function renderHistory() {
   }
 
   filtered.slice().reverse().forEach((exp) => {
-    const li = document.createElement("li");
-    li.className = "list-item";
-    li.innerHTML = `
-      <div class="item-meta">
-        <span class="item-title">${exp.title}</span>
-        <span class="item-sub">${exp.source.toUpperCase()} • ${exp.date} • Cycle ${exp.cycle || appState.settings.lastResetCycle}</span>
-      </div>
-      <div class="item-right">
-        <strong class="money-val text-red">-${fmt(exp.amount)}</strong>
-        <button class="del-btn" onclick="deleteExpense('${exp.id}')">✕</button>
-      </div>
-    `;
-    list.appendChild(li);
+    list.appendChild(renderTransactionRow(exp));
   });
 }
 
@@ -544,12 +607,13 @@ function triggerDownload(filename, content, mimeType) {
 
 document.getElementById("export-csv-btn").addEventListener("click", () => {
   const rows = getFilteredExpenses();
-  const header = ["Date", "Cycle", "Title", "Bucket", "Amount (INR)"];
+  const header = ["Date", "Cycle", "Type", "Title", "Bucket", "Amount (INR)"];
   const csvLines = [
     header.join(","),
     ...rows.map((r) => [
       `"${r.date}"`,
       `"${r.cycle || appState.settings.lastResetCycle}"`,
+      `"${r.kind === "credit" ? "Credit" : "Debit"}"`,
       `"${String(r.title).replace(/"/g, '""')}"`,
       `"${r.source}"`,
       r.amount
@@ -593,28 +657,66 @@ document.getElementById("import-json-input").addEventListener("change", (e) => {
   reader.readAsText(file);
 });
 
-// ADD EXPENSE & QUICK CHIPS
-async function logExpense(title, amount, source) {
-  appState.wallets[source] = Math.max(0, Number(appState.wallets[source] || 0) - amount);
+// ADD EXPENSE, SPLIT BILL & QUICK CHIPS
+function recordActivityEntry(title, amount, source, kind = "debit") {
+  if (source && source !== "none") {
+    if (kind === "credit") {
+      appState.wallets[source] = Number(appState.wallets[source] || 0) + amount;
+    } else {
+      appState.wallets[source] = Math.max(0, Number(appState.wallets[source] || 0) - amount);
+    }
+  }
   appState.expenses.push({
-    id: "e_" + Date.now(),
+    id: "e_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
     title,
     amount,
-    source,
+    source: source || "none",
+    kind,
     cycle: appState.settings.lastResetCycle,
-    date: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    date: todayStr()
   });
+}
+
+async function logExpense(title, amount, source, splitPerson = "") {
+  const cleanFriend = splitPerson.trim();
+  if (cleanFriend) {
+    const half = Math.round((amount / 2) * 100) / 100;
+    recordActivityEntry(`${title} (Split w/ ${cleanFriend})`, amount, source, "debit");
+    appState.ious.push({
+      id: "i_" + Date.now(),
+      type: "lent",
+      amount: half,
+      remaining: half,
+      person: cleanFriend,
+      source: "none", // Full bill was already deducted above
+      note: `50% split: ${title}`,
+      date: todayStr()
+    });
+  } else {
+    recordActivityEntry(title, amount, source, "debit");
+  }
   await saveState();
 }
+
+const splitCheck = document.getElementById("exp-split-check");
+const splitPersonInput = document.getElementById("exp-split-person");
+splitCheck.addEventListener("change", () => {
+  splitPersonInput.classList.toggle("hidden", !splitCheck.checked);
+  splitPersonInput.required = splitCheck.checked;
+});
 
 document.getElementById("expense-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const title = document.getElementById("exp-title").value.trim();
   const amount = Number(document.getElementById("exp-amount").value);
   const source = document.getElementById("exp-source").value;
+  const splitWith = splitCheck.checked ? splitPersonInput.value.trim() : "";
   if (!title || amount <= 0) return;
+
   e.target.reset();
-  await logExpense(title, amount, source);
+  splitPersonInput.classList.add("hidden");
+  splitPersonInput.required = false;
+  await logExpense(title, amount, source, splitWith);
 });
 
 document.querySelectorAll(".chip").forEach((chip) => {
@@ -626,7 +728,13 @@ document.querySelectorAll(".chip").forEach((chip) => {
 window.deleteExpense = async (id) => {
   const exp = appState.expenses.find((x) => x.id === id);
   if (exp) {
-    appState.wallets[exp.source] = Number(appState.wallets[exp.source] || 0) + Number(exp.amount);
+    if (exp.source && exp.source !== "none") {
+      if (exp.kind === "credit") {
+        appState.wallets[exp.source] = Math.max(0, Number(appState.wallets[exp.source] || 0) - Number(exp.amount));
+      } else {
+        appState.wallets[exp.source] = Number(appState.wallets[exp.source] || 0) + Number(exp.amount);
+      }
+    }
     appState.expenses = appState.expenses.filter((x) => x.id !== id);
     await saveState();
   }
@@ -656,7 +764,7 @@ window.unlockGoal = async (id) => {
   await saveState();
 };
 
-// IOUs (LENT & BORROWED)
+// IOUs (LENT, BORROWED WITH WARNING, & PARTIAL SETTLEMENT)
 document.getElementById("iou-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const type = document.getElementById("iou-type").value;
@@ -664,25 +772,112 @@ document.getElementById("iou-form").addEventListener("submit", async (e) => {
   const person = document.getElementById("iou-person").value.trim();
   const source = document.getElementById("iou-source").value;
   const note = document.getElementById("iou-note").value.trim();
+  if (!person || amount <= 0) return;
 
-  if (type === "lent" && source !== "none") {
-    appState.wallets[source] = Math.max(0, Number(appState.wallets[source] || 0) - amount);
+  if (type === "lent") {
+    recordActivityEntry(`Lent to ${person}${note ? ` (${note})` : ""}`, amount, source, "debit");
+  } else if (type === "borrowed") {
+    recordActivityEntry(`Borrowed from ${person} ⚠️ Must Return`, amount, source, "credit");
   }
 
-  appState.ious.push({ id: "i_" + Date.now(), type, amount, person, source, note });
+  appState.ious.push({
+    id: "i_" + Date.now(),
+    type,
+    amount,
+    remaining: amount,
+    person,
+    source,
+    note,
+    date: todayStr()
+  });
+
   e.target.reset();
   await saveState();
 });
 
-window.settleIOU = async (id) => {
-  const iou = appState.ious.find((x) => x.id === id);
-  if (!iou) return;
-  if (iou.type === "lent" && iou.source !== "none") {
-    appState.wallets[iou.source] = Number(appState.wallets[iou.source] || 0) + Number(iou.amount);
-  } else if (iou.type === "borrowed" && iou.source !== "none") {
-    appState.wallets[iou.source] = Math.max(0, Number(appState.wallets[iou.source] || 0) - Number(iou.amount));
+window.openSettleModal = (personKey) => {
+  const group = getGroupedIOUs().find((g) => g.key === personKey);
+  if (!group) return;
+
+  settlingPersonKey = personKey;
+  const netAbs = Math.abs(group.netBalance);
+  const theyOweMe = group.netBalance >= 0;
+
+  document.getElementById("settle-modal-title").textContent = `Settle with ${group.person}`;
+  document.getElementById("settle-modal-desc").textContent = theyOweMe
+    ? `${group.person} owes you ${fmt(netAbs)}. Enter how much they paid back now:`
+    : `You owe ${group.person} ${fmt(netAbs)}. Enter how much you are returning now:`;
+
+  const amtInput = document.getElementById("settle-amount-input");
+  amtInput.max = netAbs;
+  amtInput.value = netAbs;
+  document.getElementById("settle-modal").classList.remove("hidden");
+};
+
+document.getElementById("settle-full-btn").addEventListener("click", () => {
+  const group = getGroupedIOUs().find((g) => g.key === settlingPersonKey);
+  if (group) {
+    document.getElementById("settle-amount-input").value = Math.abs(group.netBalance);
   }
-  appState.ious = appState.ious.filter((x) => x.id !== id);
+});
+
+document.getElementById("confirm-settle-btn").addEventListener("click", async () => {
+  const group = getGroupedIOUs().find((g) => g.key === settlingPersonKey);
+  if (!group) return;
+
+  const netAbs = Math.abs(group.netBalance);
+  const payAmt = Number(document.getElementById("settle-amount-input").value);
+  const source = document.getElementById("settle-source-select").value;
+
+  if (!payAmt || payAmt <= 0 || payAmt > netAbs) {
+    alert(`Enter an amount between ₹1 and ${fmt(netAbs)}.`);
+    return;
+  }
+
+  const theyOweMe = group.netBalance > 0;
+  const remainingAfter = Math.round((netAbs - payAmt) * 100) / 100;
+
+  // Log real wallet movement & transaction history
+  if (theyOweMe) {
+    recordActivityEntry(
+      `${group.person} repaid IOU${remainingAfter > 0 ? ` (${fmt(remainingAfter)} left)` : " (Settled)"}`,
+      payAmt,
+      source,
+      "credit"
+    );
+  } else {
+    recordActivityEntry(
+      `Returned IOU to ${group.person}${remainingAfter > 0 ? ` (${fmt(remainingAfter)} left)` : " (Settled)"}`,
+      payAmt,
+      source,
+      "debit"
+    );
+  }
+
+  // Replace this person's open IOUs with the clean remaining balance (or clear if 0)
+  appState.ious = (appState.ious || []).filter((i) => (i.person || "").trim().toLowerCase() !== settlingPersonKey);
+
+  if (remainingAfter > 0) {
+    appState.ious.push({
+      id: "i_" + Date.now(),
+      type: theyOweMe ? "lent" : "borrowed",
+      amount: netAbs,
+      remaining: remainingAfter,
+      person: group.person,
+      source,
+      note: "Remaining after partial settle",
+      date: todayStr()
+    });
+  }
+
+  settlingPersonKey = null;
+  closeModals();
+  await saveState();
+});
+
+window.deletePersonIOUs = async (personKey) => {
+  if (!confirm("Remove this IOU record without logging a settlement?")) return;
+  appState.ious = (appState.ious || []).filter((i) => (i.person || "").trim().toLowerCase() !== personKey);
   await saveState();
 };
 
