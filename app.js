@@ -241,7 +241,6 @@ document.getElementById("remove-pfp-btn").addEventListener("click", () => {
   renderAvatarElement(document.getElementById("profile-preview-avatar"), pendingAvatarData);
 });
 
-// Resize uploaded photo to 160x160 JPEG so it stores cleanly in Firestore
 document.getElementById("pfp-upload-input").addEventListener("change", (e) => {
   const file = e.target.files[0];
   if (!file) return;
