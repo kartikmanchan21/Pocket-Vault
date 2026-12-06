@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <title>PocketVault</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- AUTH SCREEN -->
+  <section id="auth-screen" class="screen active">
+    <div class="auth-card">
+      <div class="brand-badge">POCKETVAULT</div>
+      <h1>Smart Wallet &amp; Goal Lock</h1>
+      <p class="muted">Real-time synced expense, goal &amp; IOU tracker.</p>
+
+      <form id="auth-form">
+        <label>Email</label>
+        <input type="email" id="auth-email" placeholder="you@example.com" required autocomplete="email" />
+
+        <label>Password</label>
+        <input type="password" id="auth-password" placeholder="Min 6 characters" required minlength="6" autocomplete="current-password" />
+
+        <p id="auth-error" class="error-text hidden"></p>
+
+        <button type="submit" id="auth-submit-btn" class="btn-primary full-width">Sign In</button>
+      </form>
+
+      <button type="button" id="toggle-auth-mode" class="btn-link">
+        New here? Create an account
+      </button>
+    </div>
+  </section>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="hidden">
+    <header class="topbar">
+      <div>
+        <span class="cycle-pill" id="cycle-label">Cycle: 2026-12</span>
+        <h2 id="user-greeting">Safe to Spend</h2>
+      </div>
+      <div class="topbar-actions">
+        <button id="privacy-toggle-btn" class="icon-btn" title="Blur Amounts">👁️</button>
+        <button id="settings-btn" class="icon-btn" title="Settings &amp; Backup">⚙️</button>
+      </div>
+    </header>
+
+    <!-- HERO SAFE-TO-SPEND CARD -->
+    <main class="container">
+      <div class="hero-card">
+        <div class="hero-top">
+          <span class="label-sm">AVAILABLE SAFE-TO-SPEND</span>
+          <span class="daily-pill" id="daily-safe-pill">₹0/day left</span>
+        </div>
+        <div class="hero-amount money-val" id="safe-to-spend-val">₹0</div>
+        <div class="hero-breakdown">
+          <span>Active: <strong class="money-val" id="total-active-val">₹0</strong></span>
+          <span>Goals: <strong class="money-val text-amber" id="total-goals-val">-₹0</strong></span>
+          <span>IOUs: <strong class="money-val text-red" id="total-ious-val">-₹0</strong></span>
+        </div>
+      </div>
+
+      <!-- 3 BUCKETS: UPI, CASH, EMERGENCY STASH -->
+      <div class="buckets-grid">
+        <div class="bucket-card" onclick="openAdjustWallet('upi')">
+          <span class="bucket-title">UPI / Bank</span>
+          <span class="bucket-amt money-val" id="upi-val">₹0</span>
+          <span class="bucket-hint">+ Tap to edit</span>
+        </div>
+        <div class="bucket-card" onclick="openAdjustWallet('cash')">
+          <span class="bucket-title">Wallet Cash</span>
+          <span class="bucket-amt money-val" id="cash-val">₹0</span>
+          <span class="bucket-hint">+ Tap to edit</span>
+        </div>
+        <div class="bucket-card stash-card" id="stash-card">
+          <div class="stash-header">
+            <span class="bucket-title">Emergency Stash</span>
+            <button type="button" id="peek-stash-btn" class="mini-btn">Peek</button>
+          </div>
+          <span class="bucket-amt blurred-stash" id="stash-val">₹0</span>
+          <span class="bucket-hint" onclick="openAdjustWallet('emergencyStash')">Hidden • Tap to edit</span>
+        </div>
+      </div>
+
+      <!-- TAB 1: HOME (QUICK ADD + RECENT EXPENSES) -->
+      <section id="tab-home" class="tab-panel active">
+        <div class="section-header">
+          <h3>Quick Log Expense</h3>
+        </div>
+        <div class="quick-chips">
+          <button type="button" class="chip" data-title="Chai / Coffee" data-amt="20" data-src="cash">☕ Chai ₹20</button>
+          <button type="button" class="chip" data-title="Auto / Metro" data-amt="50" data-src="upi">🛺 Auto ₹50</button>
+          <button type="button" class="chip" data-title="Snacks" data-amt="40" data-src="upi">🍔 Snacks ₹40</button>
+        </div>
+
+        <form id="expense-form" class="card-form">
+          <div class="row">
+            <input type="text" id="exp-title" placeholder="What did you spend on?" required />
+            <input type="number" id="exp-amount" placeholder="₹" min="1" step="any" required class="input-amt" />
+          </div>
+          <div class="row">
+            <select id="exp-source">
+              <option value="upi">UPI / Bank</option>
+              <option value="cash">Wallet Cash</option>
+              <option value="emergencyStash">🚨 Break Emergency Stash</option>
+            </select>
+            <button type="submit" class="btn-primary">Add Expense</button>
+          </div>
+        </form>
+
+        <div class="section-header">
+          <h3>Recent Expenses (This Cycle)</h3>
+        </div>
+        <ul id="expense-list" class="item-list"></ul>
+      </section>
+
+      <!-- TAB 2: GOALS (INSTANT LOCK) -->
+      <section id="tab-goals" class="tab-panel">
+        <div class="section-header">
+          <h3>Locked Goal Vaults</h3>
+          <span class="muted-sm">Auto-deducted from Safe-to-Spend</span>
+        </div>
+
+        <form id="goal-form" class="card-form">
+          <div class="row">
+            <input type="text" id="goal-title" placeholder="Goal (e.g., Weekend Movie)" required />
+            <input type="number" id="goal-amount" placeholder="₹ Target" min="1" step="any" required class="input-amt" />
+          </div>
+          <button type="submit" class="btn-primary full-width">Lock Money for Goal</button>
+        </form>
+
+        <ul id="goal-list" class="item-list"></ul>
+      </section>
+
+      <!-- TAB 3: IOUs (LENT & BORROWED) -->
+      <section id="tab-ious" class="tab-panel">
+        <div class="section-header">
+          <h3>IOU Ledger</h3>
+          <span class="muted-sm">Both Lent &amp; Borrowed deduct from Safe-to-Spend</span>
+        </div>
+
+        <form id="iou-form" class="card-form">
+          <div class="row">
+            <select id="iou-type">
+              <option value="lent">I Lent To (Friend owes me)</option>
+              <option value="borrowed">I Borrowed From (I owe friend)</option>
+            </select>
+            <input type="number" id="iou-amount" placeholder="₹" min="1" step="any" required class="input-amt" />
+          </div>
+          <div class="row">
+            <input type="text" id="iou-person" placeholder="Friend's name" required />
+            <select id="iou-source">
+              <option value="upi">Via UPI</option>
+              <option value="cash">Via Cash</option>
+              <option value="none">No Wallet Change (Split)</option>
+            </select>
+          </div>
+          <input type="text" id="iou-note" placeholder="Note (optional, e.g., Canteen)" />
+          <button type="submit" class="btn-primary full-width">Record IOU</button>
+        </form>
+
+        <ul id="iou-list" class="item-list"></ul>
+      </section>
+
+      <!-- TAB 4: FULL TRANSACTION HISTORY & BACKUP EXPORT -->
+      <section id="tab-history" class="tab-panel">
+        <div class="section-header">
+          <h3>Transaction History</h3>
+          <span class="daily-pill money-val" id="filtered-total-pill">Total: ₹0</span>
+        </div>
+
+        <div class="card-form">
+          <input type="search" id="hist-search" placeholder="Search expenses (e.g., Chai, Movie)..." />
+          <div class="row">
+            <select id="hist-source-filter">
+              <option value="all">All Buckets</option>
+              <option value="upi">UPI / Bank</option>
+              <option value="cash">Wallet Cash</option>
+              <option value="emergencyStash">Emergency Stash</option>
+            </select>
+            <select id="hist-cycle-filter">
+              <option value="all">All Cycles</option>
+            </select>
+          </div>
+          <div class="row export-row">
+            <button type="button" id="export-csv-btn" class="btn-secondary">📄 Export CSV</button>
+            <button type="button" id="export-json-btn" class="btn-secondary">💾 Export JSON Backup</button>
+          </div>
+        </div>
+
+        <ul id="history-list" class="item-list" style="margin-top: 10px;"></ul>
+      </section>
+    </main>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="tab-home">💸 Spend</button>
+      <button class="nav-btn" data-tab="tab-goals">🎯 Goals</button>
+      <button class="nav-btn" data-tab="tab-ious">🤝 IOUs</button>
+      <button class="nav-btn" data-tab="tab-history">📊 History</button>
+    </nav>
+  </div>
+
+  <!-- MODAL 1: MONTHLY RESET (CARRY OVER OR WIPE) -->
+  <div id="reset-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3>🗓️ New Monthly Cycle!</h3>
+      <p class="muted">Your cycle reset day has arrived. Choose what to do with your remaining active balance (<strong id="reset-prev-bal">₹0</strong>):</p>
+
+      <label>Reset Mode</label>
+      <select id="reset-mode">
+        <option value="carry">Carry Over Leftover + Add New Allowance</option>
+        <option value="wipe">Wipe Leftover &amp; Start Fresh</option>
+      </select>
+
+      <div class="row">
+        <div>
+          <label>New UPI Amount (₹)</label>
+          <input type="number" id="reset-upi-add" value="0" min="0" step="any" />
+        </div>
+        <div>
+          <label>New Cash Amount (₹)</label>
+          <input type="number" id="reset-cash-add" value="0" min="0" step="any" />
+        </div>
+      </div>
+      <p class="muted-sm" style="margin-top: 8px;">Note: Your Emergency Stash and past History records are preserved.</p>
+      <button type="button" id="confirm-reset-btn" class="btn-primary full-width">Start New Cycle</button>
+    </div>
+  </div>
+
+  <!-- MODAL 2: ADJUST WALLET BUCKET -->
+  <div id="wallet-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="wallet-modal-title">Update Balance</h3>
+      <label>Set Exact Current Balance (₹)</label>
+      <input type="number" id="wallet-new-val" min="0" step="any" />
+      <div class="row">
+        <button type="button" onclick="closeModals()" class="btn-secondary">Cancel</button>
+        <button type="button" id="save-wallet-btn" class="btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: SETTINGS, BACKUP RESTORE & LOGOUT -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3>⚙️ Cycle &amp; Account Settings</h3>
+      <label>Monthly Reset Day (1–28)</label>
+      <input type="number" id="setting-reset-day" min="1" max="28" value="1" />
+      <div class="row">
+        <button type="button" id="save-settings-btn" class="btn-primary">Save Day</button>
+        <button type="button" id="trigger-manual-reset-btn" class="btn-secondary">Reset Now</button>
+      </div>
+
+      <hr class="divider" />
+      <label>Restore From JSON Backup</label>
+      <input type="file" id="import-json-input" accept=".json" style="font-size: 13px; padding: 8px;" />
+
+      <hr class="divider" />
+      <button type="button" id="logout-btn" class="btn-danger full-width">Log Out</button>
+      <button type="button" onclick="closeModals()" class="btn-link full-width">Close</button>
+    </div>
+  </div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
