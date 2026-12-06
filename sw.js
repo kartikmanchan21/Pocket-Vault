@@ -1,4 +1,4 @@
-const CACHE_NAME = "pocketvault-v6";
+const CACHE_NAME = "pocketvault-v8";
 const ASSETS = [
   "./",
   "./index.html",
