@@ -74,7 +74,10 @@
         <div class="hero-breakdown">
           <span>Active: <strong class="money-val" id="total-active-val">₹0</strong></span>
           <span>Goals: <strong class="money-val text-amber" id="total-goals-val">-₹0</strong></span>
-          <span>IOUs: <strong class="money-val text-red" id="total-ious-val">-₹0</strong></span>
+          <span>To Return: <strong class="money-val text-red" id="total-owed-val">-₹0</strong></span>
+        </div>
+        <div id="return-warning-banner" class="hidden" style="margin-top: 10px; padding: 7px 10px; border-radius: 8px; background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.35); font-size: 12px; color: var(--red);">
+          ⚠️ Reminder: You have borrowed money (<strong id="warn-owed-amt">₹0</strong>) that must be returned.
         </div>
       </div>
 
@@ -100,7 +103,7 @@
         </div>
       </div>
 
-      <!-- TAB 1: HOME (QUICK ADD + RECENT EXPENSES) -->
+      <!-- TAB 1: HOME (QUICK ADD + SPLIT + RECENT EXPENSES) -->
       <section id="tab-home" class="tab-panel active">
         <div class="section-header">
           <h3>Quick Log Expense</h3>
@@ -114,7 +117,7 @@
         <form id="expense-form" class="card-form">
           <div class="row">
             <input type="text" id="exp-title" placeholder="What did you spend on?" required />
-            <input type="number" id="exp-amount" placeholder="₹" min="1" step="any" required class="input-amt" />
+            <input type="number" id="exp-amount" placeholder="₹ Total" min="1" step="any" required class="input-amt" />
           </div>
           <div class="row">
             <select id="exp-source">
@@ -124,10 +127,17 @@
             </select>
             <button type="submit" class="btn-primary">Add Expense</button>
           </div>
+          <div style="margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; cursor: pointer;">
+              <input type="checkbox" id="exp-split-check" style="width: auto; margin: 0;" />
+              🤝 Split 50/50 with friend
+            </label>
+            <input type="text" id="exp-split-person" placeholder="Friend's name" class="hidden" style="flex: 1; min-width: 140px; padding: 7px 10px; font-size: 13px;" />
+          </div>
         </form>
 
         <div class="section-header">
-          <h3>Recent Expenses (This Cycle)</h3>
+          <h3>Recent Activity (This Cycle)</h3>
         </div>
         <ul id="expense-list" class="item-list"></ul>
       </section>
@@ -150,18 +160,18 @@
         <ul id="goal-list" class="item-list"></ul>
       </section>
 
-      <!-- TAB 3: IOUs (LENT & BORROWED) -->
+      <!-- TAB 3: IOUs (COMBINED PER PERSON) -->
       <section id="tab-ious" class="tab-panel">
         <div class="section-header">
           <h3>IOU Ledger</h3>
-          <span class="muted-sm">Both Lent & Borrowed deduct from Safe-to-Spend</span>
+          <span class="muted-sm" id="iou-summary-pill">To Collect: ₹0 • To Return: ₹0</span>
         </div>
 
         <form id="iou-form" class="card-form">
           <div class="row">
             <select id="iou-type">
               <option value="lent">I Lent To (Friend owes me)</option>
-              <option value="borrowed">I Borrowed From (I owe friend)</option>
+              <option value="borrowed">I Borrowed From (⚠️ Must return)</option>
             </select>
             <input type="number" id="iou-amount" placeholder="₹" min="1" step="any" required class="input-amt" />
           </div>
@@ -170,7 +180,7 @@
             <select id="iou-source">
               <option value="upi">Via UPI</option>
               <option value="cash">Via Cash</option>
-              <option value="none">No Wallet Change (Split)</option>
+              <option value="none">No Wallet Change</option>
             </select>
           </div>
           <input type="text" id="iou-note" placeholder="Note (optional, e.g., Canteen)" />
@@ -188,7 +198,7 @@
         </div>
 
         <div class="card-form">
-          <input type="search" id="hist-search" placeholder="Search expenses (e.g., Chai, Movie)..." />
+          <input type="search" id="hist-search" placeholder="Search transactions (e.g., Chai, Rahul, IOU)..." />
           <div class="row">
             <select id="hist-source-filter">
               <option value="all">All Buckets</option>
@@ -219,7 +229,7 @@
     </nav>
   </div>
 
-  <!-- MODAL 1: MONTHLY RESET (CARRY OVER OR WIPE) -->
+  <!-- MODAL 1: MONTHLY RESET -->
   <div id="reset-modal" class="modal hidden">
     <div class="modal-card">
       <h3>🗓️ New Monthly Cycle!</h3>
@@ -319,6 +329,32 @@
       </div>
 
       <button type="button" onclick="closeModals()" class="btn-link full-width">Close</button>
+    </div>
+  </div>
+
+  <!-- MODAL 5: PARTIAL / FULL IOU SETTLEMENT -->
+  <div id="settle-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="settle-modal-title">Settle IOU</h3>
+      <p class="muted" id="settle-modal-desc" style="margin-bottom: 10px;"></p>
+
+      <label>Amount Settled Now (₹)</label>
+      <div class="row">
+        <input type="number" id="settle-amount-input" min="1" step="any" />
+        <button type="button" id="settle-full-btn" class="btn-secondary" style="white-space: nowrap;">Full</button>
+      </div>
+
+      <label>Wallet Account</label>
+      <select id="settle-source-select">
+        <option value="upi">UPI / Bank</option>
+        <option value="cash">Wallet Cash</option>
+        <option value="none">No Wallet Change</option>
+      </select>
+
+      <div class="row" style="margin-top: 12px;">
+        <button type="button" onclick="closeModals()" class="btn-secondary">Cancel</button>
+        <button type="button" id="confirm-settle-btn" class="btn-primary">Confirm Settle</button>
+      </div>
     </div>
   </div>
 
