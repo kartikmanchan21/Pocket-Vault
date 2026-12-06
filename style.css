@@ -81,32 +81,6 @@ input, select {
 
 input:focus, select:focus { border-color: var(--accent); }
 
-.password-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.password-wrapper input {
-  padding-right: 44px;
-}
-
-.eye-toggle {
-  position: absolute;
-  right: 8px;
-  background: none;
-  border: none;
-  color: var(--muted);
-  font-size: 17px;
-  padding: 6px;
-  cursor: pointer;
-  line-height: 1;
-}
-
-.eye-toggle:hover {
-  color: var(--text);
-}
-
 .btn-primary {
   background: var(--accent);
   color: #000;
