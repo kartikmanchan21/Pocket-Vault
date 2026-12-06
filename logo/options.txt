@@ -1,4 +1,4 @@
-logo1(l1): classic PV good
-logo2(l2): more unique vault style
+logo1(l1): more unique vault style
+logo2(l2): classic PV good
 
 can use any just put img files "icon-192.png". "icon-512.png" in root
