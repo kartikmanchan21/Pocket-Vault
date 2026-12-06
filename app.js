@@ -2,12 +2,15 @@ import { auth, db } from "./firebase-config.js";
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  deleteUser,
   onAuthStateChanged,
   signOut
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
   doc,
   setDoc,
+  deleteDoc,
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
@@ -15,8 +18,10 @@ let currentUser = null;
 let unsubscribeDoc = null;
 let isSignUp = false;
 let editingBucket = null;
+let pendingAvatarData = null;
 
 let appState = {
+  profile: { name: "", avatar: "👤" },
   settings: { resetDay: 1, lastResetCycle: "" },
   wallets: { upi: 0, cash: 0, emergencyStash: 0 },
   goals: [],
@@ -25,6 +30,26 @@ let appState = {
 };
 
 const fmt = (n) => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+
+// THEME (OLED DARK / CRISP LIGHT)
+function applyTheme(theme) {
+  const isLight = theme === "light";
+  document.body.classList.toggle("light-mode", isLight);
+  localStorage.setItem("pv-theme", isLight ? "light" : "dark");
+  const icon = isLight ? "🌙" : "☀️";
+  document.getElementById("theme-toggle-btn").textContent = icon;
+  document.getElementById("auth-theme-btn").textContent = icon;
+  document.getElementById("meta-theme-color").setAttribute("content", isLight ? "#f4f5f7" : "#000000");
+}
+
+applyTheme(localStorage.getItem("pv-theme") || "dark");
+
+["theme-toggle-btn", "auth-theme-btn"].forEach((id) => {
+  document.getElementById(id).addEventListener("click", () => {
+    const next = document.body.classList.contains("light-mode") ? "dark" : "light";
+    applyTheme(next);
+  });
+});
 
 function getActiveCycleKey(resetDay = 1) {
   const now = new Date();
@@ -47,13 +72,14 @@ function getDaysRemainingInCycle(resetDay = 1) {
   return Math.max(1, diff);
 }
 
-// AUTH FLOW
+// AUTH FLOW & PASSWORD RESET
 const authForm = document.getElementById("auth-form");
 const toggleAuthBtn = document.getElementById("toggle-auth-mode");
 const authSubmitBtn = document.getElementById("auth-submit-btn");
 const authHeading = document.getElementById("auth-heading");
 const passwordInput = document.getElementById("auth-password");
 const authError = document.getElementById("auth-error");
+const authInfo = document.getElementById("auth-info");
 
 function formatAuthError(err) {
   const code = err?.code || "";
@@ -82,11 +108,32 @@ toggleAuthBtn.addEventListener("click", () => {
   passwordInput.setAttribute("autocomplete", isSignUp ? "new-password" : "current-password");
   toggleAuthBtn.textContent = isSignUp ? "Already have an account? Sign In" : "New here? Create an account";
   authError.classList.add("hidden");
+  authInfo.classList.add("hidden");
+});
+
+document.getElementById("forgot-password-btn").addEventListener("click", async () => {
+  authError.classList.add("hidden");
+  authInfo.classList.add("hidden");
+  const email = document.getElementById("auth-email").value.trim();
+  if (!email) {
+    authError.textContent = "Type your email address above first, then click Forgot password.";
+    authError.classList.remove("hidden");
+    return;
+  }
+  try {
+    await sendPasswordResetEmail(auth, email);
+    authInfo.textContent = `Password reset link sent to ${email} (check Spam if not in Inbox).`;
+    authInfo.classList.remove("hidden");
+  } catch (err) {
+    authError.textContent = formatAuthError(err);
+    authError.classList.remove("hidden");
+  }
 });
 
 authForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   authError.classList.add("hidden");
+  authInfo.classList.add("hidden");
   const email = document.getElementById("auth-email").value.trim();
   const password = passwordInput.value;
 
@@ -144,12 +191,16 @@ function startFirestoreSync(uid) {
         return;
       }
 
-      appState = { ...appState, ...snap.data() };
+      appState = {
+        ...appState,
+        ...snap.data(),
+        profile: { name: "", avatar: "👤", ...(snap.data().profile || {}) }
+      };
       checkCycleReset();
       renderUI();
     },
     (err) => {
-      alert("Firestore sync error: " + err.message);
+      if (currentUser) alert("Firestore sync error: " + err.message);
     }
   );
 }
@@ -159,6 +210,103 @@ async function saveState() {
   const userRef = doc(db, "users", currentUser.uid);
   await setDoc(userRef, appState, { merge: true });
 }
+
+// PROFILE CUSTOMIZATION, PASSWORD RESET & DELETE ACCOUNT
+function renderAvatarElement(el, avatarVal) {
+  if (avatarVal && avatarVal.startsWith("data:image")) {
+    el.innerHTML = `<img src="${avatarVal}" alt="Profile" />`;
+  } else {
+    el.textContent = avatarVal || "👤";
+  }
+}
+
+document.getElementById("open-profile-btn").addEventListener("click", () => {
+  const prof = appState.profile || { name: "", avatar: "👤" };
+  pendingAvatarData = prof.avatar || "👤";
+  document.getElementById("profile-email-label").textContent = currentUser?.email || "";
+  document.getElementById("profile-name-input").value = prof.name || "";
+  renderAvatarElement(document.getElementById("profile-preview-avatar"), pendingAvatarData);
+  document.getElementById("profile-modal").classList.remove("hidden");
+});
+
+document.querySelectorAll(".emoji-opt").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    pendingAvatarData = btn.dataset.emoji;
+    renderAvatarElement(document.getElementById("profile-preview-avatar"), pendingAvatarData);
+  });
+});
+
+document.getElementById("remove-pfp-btn").addEventListener("click", () => {
+  pendingAvatarData = "👤";
+  renderAvatarElement(document.getElementById("profile-preview-avatar"), pendingAvatarData);
+});
+
+// Resize uploaded photo to 160x160 JPEG so it stores cleanly in Firestore
+document.getElementById("pfp-upload-input").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const size = 160;
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+      pendingAvatarData = canvas.toDataURL("image/jpeg", 0.8);
+      renderAvatarElement(document.getElementById("profile-preview-avatar"), pendingAvatarData);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+document.getElementById("save-profile-btn").addEventListener("click", async () => {
+  appState.profile = {
+    name: document.getElementById("profile-name-input").value.trim(),
+    avatar: pendingAvatarData || "👤"
+  };
+  closeModals();
+  await saveState();
+});
+
+document.getElementById("profile-reset-pass-btn").addEventListener("click", async () => {
+  if (!currentUser?.email) return;
+  try {
+    await sendPasswordResetEmail(auth, currentUser.email);
+    alert(`Password reset link sent to ${currentUser.email}! Check your Inbox or Spam folder.`);
+  } catch (err) {
+    alert("Error sending reset email: " + err.message);
+  }
+});
+
+document.getElementById("delete-account-btn").addEventListener("click", async () => {
+  if (!currentUser) return;
+  const confirmed = confirm(
+    "Are you sure you want to permanently delete your PocketVault account and all saved expenses, goals, and IOUs? This cannot be undone."
+  );
+  if (!confirmed) return;
+
+  try {
+    const uid = currentUser.uid;
+    if (unsubscribeDoc) unsubscribeDoc();
+    await deleteDoc(doc(db, "users", uid));
+    await deleteUser(currentUser);
+    closeModals();
+    alert("Your account and data have been permanently deleted.");
+  } catch (err) {
+    if (err.code === "auth/requires-recent-login") {
+      alert("For security, please Log Out and Sign In again right before deleting your account.");
+    } else {
+      alert("Could not delete account: " + err.message);
+    }
+  }
+});
 
 // CYCLE RESET CHECK
 function checkCycleReset() {
@@ -208,6 +356,10 @@ function renderUI() {
   const resetDay = Number(appState.settings?.resetDay || 1);
   const daysLeft = getDaysRemainingInCycle(resetDay);
   const dailySafe = Math.max(0, Math.floor(safeToSpend / daysLeft));
+
+  const profName = appState.profile?.name;
+  document.getElementById("user-greeting").textContent = profName ? `Hey, ${profName}` : "Safe to Spend";
+  renderAvatarElement(document.getElementById("header-avatar"), appState.profile?.avatar || "👤");
 
   document.getElementById("cycle-label").textContent = `Cycle: ${appState.settings.lastResetCycle} (Resets ${resetDay}th)`;
   document.getElementById("safe-to-spend-val").textContent = fmt(safeToSpend);
